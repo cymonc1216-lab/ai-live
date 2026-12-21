@@ -44,7 +44,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #rec i{width:6px;height:6px;border-radius:50%;background:var(--pink);animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.2}}
 #inviteBtn{background:var(--cyan);color:#000;font-weight:700;border-radius:999px;padding:0 10px;height:24px;font-size:12px}
-#aiNote{color:#ffffffc8}
 #pin{position:absolute;z-index:5;top:calc(env(safe-area-inset-top) + 82px);left:8px;max-width:70%;background:#00000066;border-left:3px solid var(--gold);border-radius:4px 10px 10px 4px;padding:4px 10px;font-size:13px;overflow-wrap:anywhere}
 #pin::before{content:"公告 ";color:var(--gold);font-weight:700}
 
@@ -55,7 +54,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 @keyframes pop{from{opacity:0;transform:translateY(8px)}}
 .m .lv{display:inline-block;font-size:10px;font-weight:800;min-width:22px;text-align:center;padding:0 4px;border-radius:4px;margin-inline-end:4px;vertical-align:1px}
 .m .fan{display:inline-block;font-size:10px;padding:0 5px;border-radius:4px;margin-inline-end:4px;background:#ff3b6b;vertical-align:1px}
-.m .ai{display:inline-block;font-size:10px;font-weight:800;padding:0 4px;border-radius:4px;margin-inline-end:4px;background:#ffffff33;color:#ddd;vertical-align:1px}
 .m .real{display:inline-block;font-size:10px;font-weight:800;padding:0 4px;border-radius:4px;margin-inline-end:4px;background:var(--cyan);color:#000;vertical-align:1px}
 .m .n{color:#a8d8ff;margin-inline-end:4px}
 .m.sys{background:none;color:#ffffffc0;font-size:13px;padding:0 4px}
@@ -178,7 +176,6 @@ details p{font-size:12px;color:#ffffff90;margin:8px 0}
   <div class="sub">
     <span class="tag" id="likeTag">本场点赞 0</span>
     <span class="tag" id="rec"><i></i><span id="clock">00:00</span></span>
-    <span class="tag" id="aiNote" hidden>含 AI 互动观众</span>
     <button type="button" id="inviteBtn" hidden>邀请观众</button>
   </div>
   <div id="pin" hidden></div>
@@ -735,7 +732,7 @@ let vconn=null,vpeer=null,vName='',joined=false;
 function viewerInit(){
   $('setup').hidden=true;$('join').hidden=false;
   ['mic','flip','inviteBtn'].forEach(i=>$(i).hidden=true);
-  $('follow').hidden=false;$('aiNote').hidden=false;
+  $('follow').hidden=false;
   $('vName').value=saved.vName||('观众'+ri(1000,9999));
   if(!window.Peer){$('jName').textContent='无法加载实时连接组件';$('jState').textContent='请检查网络后刷新';return}
   vpeer=new Peer(undefined,{config:{iceServers:iceServers()},debug:0});
