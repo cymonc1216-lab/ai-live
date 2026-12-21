@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>AI 观众直播间</title>
+<meta name="claude:search" content="A TikTok-style H5 live-stream simulator: a real person goes live on camera and an AI-simulated audience reacts in real time with scrolling comments, viewer joins, likes, floating hearts and gift banners. Speech is turned into text so the simulated viewers respond to what the streamer says. Practice streaming, like a fake live or live rehearsal app.">
+<style>
+:root{color-scheme:dark;--pink:#fe2c55;--cyan:#25f4ee;--gold:#ffc83d;--glass:rgba(0,0,0,.3)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.45 -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+#app{position:relative;height:100dvh;width:min(100vw,calc(100dvh*9/16));margin:0 auto;overflow:hidden;background:#111;isolation:isolate}
+@media(min-aspect-ratio:10/16){#app{box-shadow:0 0 0 1px #222}}
+
+/* camera layer */
+#screen{position:absolute;inset:0;z-index:0;background:radial-gradient(90% 60% at 50% 30%,#3a2a4a,#111 70%)}
+#screen video,#screen img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cam.mirror{transform:scaleX(-1)}
+#noCam{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:90px 30px 48vh;z-index:1;text-align:center;color:#ffffffb0;font-size:14px}
+#noCam[hidden]{display:none}
+.pickBtn{background:#ffffff1f;border:1px solid #ffffff40;border-radius:999px;height:44px;padding:0 20px;color:#fff;font-weight:600}
+#screen::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#0007,transparent 18%,transparent 55%,#0008)}
+
+/* top bar */
+.top{position:absolute;z-index:5;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 8px) 8px 0 8px;display:flex;align-items:center;gap:6px}
+.pill{display:flex;align-items:center;gap:6px;padding:3px 3px 3px 3px;padding-inline-end:10px;background:var(--glass);border-radius:999px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.av{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;font-size:14px;color:#fff}
+.pill .av{background:var(--pink)}
+.pill b{display:block;font-size:13px;line-height:1.15;max-width:8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill small{font-size:11px;opacity:.85}
+.faces{margin-inline-start:auto;display:flex;align-items:center}
+.faces span{width:30px;height:30px;border-radius:50%;margin-inline-start:-6px;display:grid;place-items:center;font-size:12px;font-weight:700;border:2px solid}
+.faces span:nth-child(1){border-color:#ffd54a}.faces span:nth-child(2){border-color:#d6dce4}.faces span:nth-child(3){border-color:#e3a06a}
+#vc{background:var(--glass);border-radius:999px;padding:5px 9px;font-size:12px;font-weight:700;margin-inline-start:4px}
+.x{width:36px;height:36px;display:grid;place-items:center;flex:none}
+.sub{position:absolute;z-index:5;top:calc(env(safe-area-inset-top) + 52px);left:8px;display:flex;gap:6px;flex-wrap:wrap}
+.tag{background:var(--glass);border-radius:999px;padding:2px 9px;font-size:11px}
+#rec{display:flex;align-items:center;gap:5px}
+#rec i{width:6px;height:6px;border-radius:50%;background:var(--pink);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.2}}
+
+/* chat */
+#feedWrap{position:absolute;z-index:4;left:0;bottom:calc(env(safe-area-inset-bottom) + 60px);width:78%;height:36%;-webkit-mask:linear-gradient(transparent,#000 20%);mask:linear-gradient(transparent,#000 20%)}
+#feed{height:100%;overflow-y:auto;padding:0 8px 4px;display:flex;flex-direction:column;gap:4px;scrollbar-width:none;overscroll-behavior:contain}
+#feed::-webkit-scrollbar{display:none}
+.m{align-self:flex-start;background:#00000045;border-radius:12px;padding:3px 9px;font-size:14px;line-height:1.45;animation:pop .22s ease-out;overflow-wrap:anywhere;text-shadow:0 1px 2px #0006}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}}
+.m .lv{display:inline-block;font-size:10px;font-weight:800;min-width:22px;text-align:center;padding:0 4px;border-radius:4px;margin-inline-end:4px;vertical-align:1px}
+.m .fan{display:inline-block;font-size:10px;padding:0 5px;border-radius:4px;margin-inline-end:4px;background:#ff3b6b;vertical-align:1px}
+.m .n{color:#a8d8ff;margin-inline-end:4px}
+.m.sys{background:none;color:#ffffffc0;font-size:13px;padding:0 4px}
+.m.sys .n{color:#ffe08a}
+.m.gift{color:var(--gold)}
+.m.me{background:#fe2c5550}.m.me .n{color:#fff}
+.m.notice{background:#00000045;color:#9ff3d9;font-size:12px}
+
+/* streamer subtitle */
+#cap{position:absolute;z-index:5;left:10%;right:10%;bottom:calc(env(safe-area-inset-bottom) + 66px);text-align:center;pointer-events:none;font-size:17px;font-weight:600;text-shadow:0 0 3px #000,0 1px 3px #000;opacity:0;transition:opacity .25s}
+#cap.show{opacity:1}
+#feedWrap.cap{bottom:calc(env(safe-area-inset-bottom) + 96px)}
+
+/* banners / gifts / hearts */
+#banners{position:absolute;z-index:6;left:0;top:28%;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.gb{display:flex;align-items:center;gap:8px;padding:3px 14px 3px 3px;border-radius:0 999px 999px 0;background:linear-gradient(90deg,#fe2c55e6,#ff7a5a99 70%,#ff7a5a00);animation:slide 3.4s ease forwards}
+.gb .av{width:30px;height:30px}
+.gb b{font-size:13px;display:block;line-height:1.1;max-width:7em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gb small{font-size:11px;opacity:.9}
+.gb svg{width:38px;height:38px}
+.gb em{font-style:italic;font-weight:900;font-size:24px;color:var(--gold);text-shadow:1px 1px 0 #b33}
+@keyframes slide{0%{transform:translateX(-100%)}10%,86%{transform:none;opacity:1}100%{transform:translateX(-20%);opacity:0}}
+#big{position:absolute;inset:0;z-index:7;display:grid;place-items:center;pointer-events:none}
+#big .go{display:flex;flex-direction:column;align-items:center;animation:bigin 2.6s ease forwards}
+#big svg{width:min(52vw,220px);filter:drop-shadow(0 0 30px #fe2c55)}
+#big p{margin:6px 0 0;font-weight:800;font-size:16px;text-shadow:0 1px 4px #000}
+@keyframes bigin{0%{transform:scale(.2) translateY(60%);opacity:0}20%{transform:scale(1.08);opacity:1}32%{transform:scale(1)}82%{opacity:1}100%{transform:scale(1.3) translateY(-40%);opacity:0}}
+#hearts{position:absolute;z-index:6;right:6px;bottom:calc(env(safe-area-inset-bottom) + 58px);width:70px;height:55%;pointer-events:none}
+.ht{position:absolute;bottom:0;left:22px;width:30px;height:30px;animation:float 2.6s ease-out forwards}
+@keyframes float{0%{transform:scale(.3);opacity:0}12%{opacity:1;transform:translateY(-20px) scale(1)}100%{transform:translate(var(--x),-360px) scale(.8) rotate(var(--r));opacity:0}}
+
+/* footer */
+footer{position:absolute;z-index:8;left:0;right:0;bottom:0;padding:6px 8px calc(env(safe-area-inset-bottom) + 8px);display:flex;gap:8px;align-items:center}
+#form{flex:1;display:flex;align-items:center;gap:6px;background:#00000059;border-radius:999px;height:42px;padding-inline:12px}
+#msg{flex:1;background:none;border:0;color:#fff;font:16px/1 inherit;font-family:inherit;outline:none;height:100%;-webkit-user-select:text;user-select:text}
+#msg::placeholder{color:#ffffffb0}
+.rb{width:42px;height:42px;border-radius:50%;background:#00000059;display:grid;place-items:center;flex:none;position:relative}
+.rb svg{width:22px;height:22px}
+#mic.on{background:var(--pink)}
+#mic.on::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--pink);animation:ring 1.2s infinite}
+@keyframes ring{to{transform:scale(1.35);opacity:0}}
+#giftBtn{background:linear-gradient(135deg,#ff7a45,var(--pink))}
+#likeBtn:active{transform:scale(.86)}
+
+/* sheets */
+.sheet{position:absolute;z-index:20;inset:0;display:flex;flex-direction:column;justify-content:flex-end;background:#0007}
+.sheet[hidden]{display:none}
+.panel{background:#18171f;border-radius:16px 16px 0 0;padding:16px 14px calc(env(safe-area-inset-bottom) + 16px);max-height:80%;overflow:auto;animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(100%)}}
+.panel h2{margin:0 0 10px;font-size:16px}
+.rank{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.rank li{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #ffffff12}
+.rank .no{width:20px;text-align:center;font-weight:800;color:#ffffff80}
+.rank li:nth-child(-n+3) .no{color:var(--gold)}
+.rank .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .c{color:var(--gold);font-weight:700;font-size:13px}
+.empty{color:#ffffff80;font-size:14px;padding:16px 0;text-align:center}
+
+/* setup / end */
+.full{position:absolute;z-index:30;inset:0;overflow:auto;padding:calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 24px);background:radial-gradient(100% 50% at 50% 0%,#fe2c5540,transparent 70%),radial-gradient(80% 40% at 100% 100%,#25f4ee30,transparent 70%),#0b0b10e8;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;flex-direction:column}
+.full[hidden]{display:none}
+.full h1{font-size:34px;line-height:1.08;margin:6px 0 6px;font-weight:900}
+.full h1 span{color:var(--cyan);text-shadow:2px 2px 0 var(--pink)}
+.lead{margin:0 0 18px;color:#ffffffb8;font-size:15px}
+.f{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;font-size:13px;color:#ffffffb8}
+.f input,.f select{height:46px;border-radius:12px;border:1px solid #ffffff2e;background:#ffffff12;color:#fff;padding:0 12px;font:16px inherit;font-family:inherit;width:100%;-webkit-user-select:text;user-select:text}
+.f select option{background:#18171f}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.f input[type=range]{height:30px;padding:0;border:0;background:none;accent-color:var(--pink)}
+details{margin:4px 0 14px;border:1px solid #ffffff1f;border-radius:12px;padding:10px 12px}
+details summary{cursor:pointer;font-size:14px;color:#ffffffd0}
+details p{font-size:12px;color:#ffffff90;margin:8px 0}
+.go{display:block}
+.big{width:100%;height:52px;border-radius:999px;background:var(--pink);font-weight:900;font-size:17px;box-shadow:0 8px 30px #fe2c5560;flex:none}
+.note{margin:12px 0 0;font-size:12px;color:#ffffff70;text-align:center}
+.stats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:18px 0 24px}
+.stats div{background:#ffffff10;border-radius:14px;padding:14px}
+.stats b{display:block;font-size:26px;font-weight:900;line-height:1.1}
+.stats small{color:#ffffff99;font-size:12px}
+.spacer{flex:1}
+#toast{position:absolute;z-index:40;left:50%;top:42%;transform:translate(-50%,-50%);background:#000d;border-radius:10px;padding:10px 16px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;width:max-content;max-width:82%;text-align:center}
+#toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="screen">
+    <video id="cam" class="mirror" playsinline muted autoplay></video>
+    <video id="fileVid" playsinline muted loop autoplay hidden></video>
+    <img id="fileImg" alt="" hidden>
+    <div id="noCam" hidden>
+      <div id="noCamMsg">摄像头未打开</div>
+      <button class="pickBtn" type="button" id="retryCam">重新打开摄像头</button>
+      <button class="pickBtn" type="button" id="pickMedia">选择视频或照片作为画面</button>
+      <input type="file" id="mediaFile" accept="video/*,image/*" hidden>
+    </div>
+  </div>
+
+  <div class="top">
+    <div class="pill">
+      <div class="av" id="hostAv">我</div>
+      <div><b id="hostName">主播</b><small id="hostSub">0人</small></div>
+    </div>
+    <div class="faces" id="faces"></div>
+    <span id="vc">0</span>
+    <button class="x" type="button" id="endBtn" aria-label="结束直播"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+  </div>
+  <div class="sub">
+    <span class="tag" id="likeTag">本场点赞 0</span>
+    <span class="tag" id="rec"><i></i><span id="clock">00:00</span></span>
+  </div>
+
+  <div id="banners"></div>
+  <div id="big"></div>
+  <div id="hearts"></div>
+  <div id="feedWrap"><div id="feed" aria-live="polite"></div></div>
+  <div id="cap"></div>
+
+  <footer>
+    <form id="form" autocomplete="off">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M4 4h16v12H8l-4 4z"/></svg>
+      <input id="msg" maxlength="80" placeholder="说点什么..." enterkeyhint="send" aria-label="对观众说">
+    </form>
+    <button class="rb" id="mic" type="button" aria-label="语音识别"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
+    <button class="rb" id="flip" type="button" aria-label="翻转摄像头"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-2h6l2 2h3v11H4z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M9 13a3 3 0 0 1 5.5-1.6M15 13a3 3 0 0 1-5.5 1.6" stroke="#fff" stroke-width="1.8" fill="none"/></svg></button>
+    <button class="rb" id="giftBtn" type="button" aria-label="礼物榜"><svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="5" rx="1" fill="#fff"/><rect x="5" y="14" width="14" height="7" rx="1" fill="#fff"/><path d="M12 9v12" stroke="#fe2c55" stroke-width="2.4"/><path d="M12 9C9 4 5 6 8 9M12 9c3-5 7-3 4 0" stroke="#fff" stroke-width="2" fill="none"/></svg></button>
+    <button class="rb" id="likeBtn" type="button" aria-label="点赞"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 6-8 11-8 11z"/></svg></button>
+  </footer>
+
+  <div class="sheet" id="rankSheet" hidden>
+    <div class="panel" role="dialog" aria-label="礼物榜">
+      <h2>本场礼物榜 · <span id="giftTotal" style="color:var(--gold)">0</span> 音浪</h2>
+      <ol class="rank" id="rankList"></ol>
+    </div>
+  </div>
+
+  <!-- setup -->
+  <div class="full" id="setup">
+    <h1>一个人开播<br><span>AI 观众</span>陪你热场</h1>
+    <p class="lead">打开摄像头直接开播，AI 生成的观众会根据你说的话实时弹幕、进场、点赞、刷礼物。</p>
+    <label class="f">主播昵称<input id="sName" maxlength="12" placeholder="你的昵称"></label>
+    <div class="row">
+      <label class="f">直播类型
+        <select id="sTheme"><option>闲聊</option><option>带货</option><option>游戏</option><option>唱歌才艺</option><option>知识分享</option><option>户外</option><option>美食</option></select>
+      </label>
+      <label class="f">初始在线人数<input id="sViewers" type="number" inputmode="numeric" min="0" max="999999" value="12800"></label>
+    </div>
+    <label class="f">直播标题（AI 观众会参考）<input id="sTitle" maxlength="40" placeholder="比如：深夜聊聊天 / 新品福利专场"></label>
+    <label class="f">弹幕热度 <span id="heatLabel"></span><input id="sHeat" type="range" min="1" max="5" value="3"></label>
+    <details>
+      <summary>AI 接口（选填，让弹幕更聪明）</summary>
+      <p>不填也能用：会按关键词生成弹幕。填写兼容 OpenAI 格式的接口（如 DeepSeek、通义、Kimi 等），AI 观众会真正理解你说的话。Key 只保存在这台设备的浏览器里，不会写进网页代码。</p>
+      <label class="f">接口地址<input id="sApi" placeholder="https://api.deepseek.com/v1" inputmode="url"></label>
+      <div class="row">
+        <label class="f">模型<input id="sModel" placeholder="deepseek-chat"></label>
+        <label class="f">API Key<input id="sKey" type="password" placeholder="sk-..." autocomplete="off"></label>
+      </div>
+    </details>
+    <div class="spacer"></div>
+    <button class="big" type="button" id="startBtn">开始直播</button>
+    <p class="note">观众、弹幕和礼物均为 AI 模拟，仅供练习和娱乐，不代表真实用户</p>
+  </div>
+
+  <!-- end -->
+  <div class="full" id="endScr" hidden>
+    <h1>直播已结束</h1>
+    <p class="lead" id="endLead"></p>
+    <div class="stats" id="stats"></div>
+    <div class="spacer"></div>
+    <button class="big" type="button" id="againBtn">再开一场</button>
+    <button type="button" id="backBtn" style="margin-top:12px;height:44px;color:#ffffffb0">继续当前直播</button>
+  </div>
+  <div id="toast"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const pick=a=>a[Math.random()*a.length|0];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ri=(a,b)=>Math.floor(rnd(a,b+1));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtN=n=>n>=10000?(n/10000).toFixed(n>=100000?0:1).replace(/\.0$/,'')+'万':String(Math.max(0,Math.round(n)));
+let toastT;const toast=t=>{$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),2200)};
+
+/* ---------- settings ---------- */
+const KEY='ai-audience-live';
+const F=['sName','sTheme','sViewers','sTitle','sHeat','sApi','sModel','sKey'];
+try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');F.forEach(k=>{if(s[k]!=null&&$(k))$(k).value=s[k]})}catch(e){}
+const saveSet=()=>{try{const o={};F.forEach(k=>o[k]=$(k).value);localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}};
+F.forEach(k=>$(k).addEventListener('change',saveSet));
+const HEAT=['冷清','一般','热闹','火爆','爆满'];
+const heatLbl=()=>$('heatLabel').textContent='· '+HEAT[$('sHeat').value-1];
+$('sHeat').addEventListener('input',heatLbl);heatLbl();
+
+/* ---------- data ---------- */
+const NAMES=['七里香','椰子冰','晴天娃娃','秋风落叶','一期一会','小月亮','奶茶续命','夜猫子阿杰','西瓜味的风','打工人小林','汽水泡泡','追光的鲸','路过的猫','一颗柠檬','星河长明','摸鱼选手','晚风与你','番茄炒蛋','小熊软糖','不吃香菜','山海有归期','今天也要早睡','柚子茶','快乐小狗','慢慢来','阿北','南风知我意','可乐加冰','橘子汽水','清风徐来','大白兔','雨后彩虹','人间清醒','早睡早起','向日葵','鱼丸粗面','咕噜咕噜','半糖去冰','小蘑菇','落日飞车','云朵棉花糖','追风少年','阿珍爱上了阿强','吃饱了再说','木子李','周末愉快'];
+const LVC=['#5b7cfa','#33b37a','#f08a24','#b05cf5','#e84b8a','#0aa3c2','#d4a106'];
+const AVC=['#e85d75','#5b7cfa','#33b37a','#f08a24','#b05cf5','#0aa3c2','#c0392b','#16a085'];
+const GENERIC=['主播好！','来了来了','打卡','主播今天真好看','画面好清晰','主播声音好好听','哈哈哈哈','666','支持主播','主播加油','第一次来，关注了','从推荐刷到的','好喜欢这个直播间','主播几点下播呀','点赞点赞','老粉报到','这个直播间氛围好好','主播看看我','前排！','我又来啦'];
+const THEME={
+ '闲聊':['今天过得怎么样','主播聊聊最近的事','有没有人和我一样还在加班','好治愈啊','主播是哪里人','聊聊感情话题吧','主播平时喜欢干嘛'],
+ '带货':['链接在哪里？','买它买它！','已拍','几号链接','有优惠券吗','质量怎么样','包邮吗','上次买的很好用','还有库存吗','主播试一下给我们看看','价格多少'],
+ '游戏':['这把稳了','主播操作好秀','带带我','什么段位','刚才那波太帅了','打野在哪','主播玩什么英雄','下一把带我'],
+ '唱歌才艺':['好听！','再唱一首嘛','再来一首','声音太好听了','可以点歌吗','鸡皮疙瘩起来了','主播学过声乐吗'],
+ '知识分享':['学到了','记笔记了','讲得好清楚','这个点没听懂，能再讲一遍吗','干货满满','收藏了','主播还会讲别的吗'],
+ '户外':['这是哪里呀','风景好美','注意安全','带我们逛逛','好想去','这里人多吗','主播走慢点'],
+ '美食':['看饿了','好香啊','这是什么','在哪家店','我也想吃','主播吃播吧','多少钱一份']
+};
+const RULES=[
+ [/多少人|几个人|人数|人多|有人吗/,()=>[`${fmtN(V.viewers)}人了！`,'人好多啊','我在我在','主播火了','在的在的','来凑个人气']],
+ [/链接|买|价格|多少钱|下单|优惠|上车|库存|拍/,()=>['链接在哪里？','买它买它！','已拍','我已经下单了','几号链接','有优惠吗','主播再讲讲']],
+ [/大家好|欢迎|晚上好|早上好|中午好|你们好|哈喽|hello/i,()=>['主播好！','晚上好～','来了来了','打卡打卡','主播好呀','前排报到']],
+ [/关注|点关注|粉丝团|加团/,()=>['已关注','关注了，主播加油','老粉报到','已加团！','必须关注']],
+ [/点赞|赞|双击/,()=>['点了点了','双击666','给主播点赞','手都点酸了']],
+ [/礼物|刷|谢谢|感谢/,()=>['不客气～','主播值得','应该的','给主播刷个小心心'],1],
+ [/唱|歌/,()=>['想听！','来一首','点歌点歌','好听好听']],
+ [/吃|饭|饿/,()=>['看饿了','我也没吃饭','吃的什么呀']],
+ [/累|困|睡|晚安/,()=>['主播辛苦了','早点休息','陪主播熬夜','晚安～']],
+ [/好看|漂亮|帅|颜值/,()=>['确实好看','颜值在线','主播最好看','哈哈哈主播自恋了']],
+ [/哪里人|哪儿|在哪/,()=>['我广东的','四川的来报到','我在北京','有没有老乡']],
+ [/[?？]|吗$|呢$|怎么|为什么|什么/,()=>['我觉得是','这个问题好','我也想知道','主播你说呢','同问']]
+];
+const ICON={
+ rose:'<svg viewBox="0 0 48 48"><path d="M24 26v18" stroke="#2fbf5a" stroke-width="3"/><path d="M24 36q-8-6-12-2 6 4 12 2zM24 32q8-6 12-2-6 4-12 2z" fill="#2fbf5a"/><circle cx="24" cy="17" r="11" fill="#fe2c55"/><path d="M17 15q7-8 14 0-7 9-14 0z" fill="#ff7a94"/></svg>',
+ heart:'<svg viewBox="0 0 48 48"><path fill="#ff4d7a" d="M24 42S6 31 6 18a9 9 0 0 1 18-4 9 9 0 0 1 18 4c0 13-18 24-18 24z"/><path d="M13 16q2-5 7-5" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/></svg>',
+ cola:'<svg viewBox="0 0 48 48"><path fill="#e33" d="M16 10h16l-2 34H18z"/><rect x="16" y="20" width="16" height="10" fill="#fff"/><path d="M24 4v8" stroke="#fff" stroke-width="3"/></svg>',
+ star:'<svg viewBox="0 0 48 48"><path fill="#ffc83d" d="M24 4l6 13 14 2-10 10 3 14-13-7-13 7 3-14L4 19l14-2z"/></svg>',
+ diamond:'<svg viewBox="0 0 48 48"><path fill="#7fdcff" d="M12 6h24l8 12-20 26L4 18z"/><path fill="#c8f3ff" d="M12 6l6 12h12l6-12zM4 18h40L24 44z" opacity=".55"/></svg>',
+ car:'<svg viewBox="0 0 48 48"><path fill="#fe2c55" d="M6 30l4-10q2-4 6-4h16q4 0 6 4l4 10v8H6z"/><path fill="#9fe9ff" d="M14 18h20l3 8H11z"/><circle cx="14" cy="38" r="5" fill="#222"/><circle cx="34" cy="38" r="5" fill="#222"/></svg>',
+ rocket:'<svg viewBox="0 0 48 48"><path fill="#eee" d="M24 2c10 8 12 22 8 34H16C12 24 14 10 24 2z"/><circle cx="24" cy="18" r="5" fill="#25f4ee"/><path fill="#fe2c55" d="M16 30l-6 8 7-1zM32 30l6 8-7-1z"/><path fill="#ffc83d" d="M19 37h10l-5 10z"/></svg>',
+ castle:'<svg viewBox="0 0 48 48"><path fill="#c5a6ff" d="M6 20h8v-8h4v8h12v-8h4v8h8v24H6z"/><path fill="#fe2c55" d="M10 20l2-10 2 10zM34 20l2-10 2 10zM20 20l4-14 4 14z"/><path fill="#2a1a55" d="M20 44V34a4 4 0 0 1 8 0v10z"/></svg>'
+};
+const GIFTS=[{id:'rose',n:'玫瑰',c:1,w:30},{id:'heart',n:'小心心',c:1,w:30},{id:'cola',n:'可乐',c:9,w:14},{id:'star',n:'星星',c:30,w:10},{id:'diamond',n:'钻石',c:99,w:6},{id:'car',n:'跑车',c:1200,w:2,big:1},{id:'rocket',n:'火箭',c:10001,w:.6,big:1},{id:'castle',n:'梦幻城堡',c:30000,w:.3,big:1}];
+const giftByName=n=>GIFTS.find(g=>g.n===n||g.id===n);
+const weighted=()=>{const t=GIFTS.reduce((s,g)=>s+g.w,0);let r=Math.random()*t;for(const g of GIFTS){r-=g.w;if(r<=0)return g}return GIFTS[0]};
+
+/* ---------- live state ---------- */
+const V={on:false,t0:0,viewers:0,peak:0,likes:0,likes0:0,gifts:{},giftTotal:0,fans:0,queue:[],said:[],pending:'',heat:3,users:{},lastAI:0,aiBusy:false};
+function user(n){if(!V.users[n])V.users[n]={lv:Math.random()<.7?ri(1,30):ri(30,60),fan:Math.random()<.35,c:pick(AVC)};return V.users[n]}
+const newName=()=>Math.random()<.85?pick(NAMES):pick(NAMES)+ri(1,999);
+
+/* ---------- feed ---------- */
+const feed=$('feed');
+function add(kind,name,text){
+  const d=document.createElement('div');d.className='m '+kind;
+  if(kind==='notice'){d.textContent=text}
+  else{
+    if(name&&kind!=='me'){const u=user(name);
+      const lv=document.createElement('span');lv.className='lv';lv.textContent=u.lv;lv.style.background=LVC[Math.min(6,u.lv/10|0)];d.append(lv);
+      if(u.fan){const f=document.createElement('span');f.className='fan';f.textContent='♥粉丝';d.append(f)}}
+    const n=document.createElement('span');n.className='n';n.textContent=name+(kind==='sys'?' ':'：');
+    d.append(n,document.createTextNode(text));
+  }
+  const atB=feed.scrollHeight-feed.scrollTop-feed.clientHeight<50;
+  feed.append(d);while(feed.children.length>70)feed.firstChild.remove();
+  if(atB)feed.scrollTop=feed.scrollHeight;
+}
+
+/* ---------- top ---------- */
+function renderTop(){
+  $('vc').textContent=fmtN(V.viewers);$('hostSub').textContent=fmtN(V.viewers)+'人';
+  $('likeTag').textContent='本场点赞 '+fmtN(V.likes);
+}
+function renderFaces(){
+  const top=Object.entries(V.gifts).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]);
+  while(top.length<3){const n=pick(NAMES);if(!top.includes(n))top.push(n)}
+  $('faces').innerHTML=top.map(n=>`<span style="background:${user(n).c}">${esc(n[0])}</span>`).join('');
+}
+
+/* ---------- hearts ---------- */
+const HC=['#fe2c55','#25f4ee','#ffc83d','#ff7ae0','#7fdcff','#8cff8a'];
+function heart(){
+  if($('hearts').children.length>18)return;
+  const h=document.createElement('div');h.className='ht';
+  h.style.setProperty('--x',rnd(-55,15)+'px');h.style.setProperty('--r',rnd(-30,30)+'deg');
+  h.innerHTML=`<svg viewBox="0 0 24 24"><path fill="${pick(HC)}" d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 6-8 11-8 11z"/></svg>`;
+  $('hearts').append(h);setTimeout(()=>h.remove(),2700);
+}
+
+/* ---------- gifts ---------- */
+function gift(name,g,count){
+  count=Math.max(1,Math.min(99,count|0));
+  V.gifts[name]=(V.gifts[name]||0)+g.c*count;V.giftTotal+=g.c*count;
+  const b=document.createElement('div');b.className='gb';
+  b.innerHTML=`<div class="av" style="background:${user(name).c}">${esc(name[0])}</div><div><b>${esc(name)}</b><small>送出${esc(g.n)}</small></div>${ICON[g.id]}<em>x${count}</em>`;
+  $('banners').append(b);setTimeout(()=>b.remove(),3500);
+  while($('banners').children.length>2)$('banners').firstChild.remove();
+  add('gift',name,`送出了 ${g.n} x${count}`);
+  if(g.big){const w=document.createElement('div');w.className='go';w.innerHTML=ICON[g.id];const p=document.createElement('p');p.textContent=`${name} 送出 ${g.n}`;w.append(p);$('big').replaceChildren(w);setTimeout(()=>w.remove(),2700)}
+  for(let i=0;i<Math.min(5,count+1);i++)setTimeout(heart,i*110);
+  renderFaces();
+}
+function renderRank(){
+  const r=Object.entries(V.gifts).sort((a,b)=>b[1]-a[1]).slice(0,30);
+  $('giftTotal').textContent=fmtN(V.giftTotal);
+  $('rankList').innerHTML=r.length?r.map(([n,c],i)=>`<li><span class="no">${i+1}</span><span class="av" style="width:32px;height:32px;background:${user(n).c}">${esc(n[0])}</span><span class="nm">${esc(n)}</span><span class="c">${fmtN(c)}</span></li>`).join(''):'<li class="empty">还没有礼物，多和观众互动吧</li>';
+}
+
+/* ---------- streamer speech → audience ---------- */
+const cap=$('cap');let capT;
+function caption(t,final){
+  cap.textContent=t;cap.classList.add('show');$('feedWrap').classList.add('cap');
+  clearTimeout(capT);capT=setTimeout(()=>{cap.classList.remove('show');$('feedWrap').classList.remove('cap')},final?3500:6000);
+}
+function heard(text){
+  text=String(text||'').trim();if(!text||!V.on)return;
+  V.said.push(text);V.said=V.said.slice(-8);V.pending+=(V.pending?'，':'')+text;
+  scheduleAI();
+}
+let aiT;
+function scheduleAI(){
+  clearTimeout(aiT);
+  const wait=Math.max(1200,6000-(Date.now()-V.lastAI));
+  aiT=setTimeout(runAI,wait);
+  // instant reaction from rules so it never feels dead
+  const quick=ruleReplies(V.pending).slice(0,2);quick.forEach((c,i)=>V.queue.splice(i,0,c));
+}
+function ruleReplies(text){
+  const out=[];let wantGift=false;
+  for(const [re,f,g] of RULES)if(re.test(text)){f().sort(()=>Math.random()-.5).slice(0,3).forEach(t=>out.push({n:newName(),t}));if(g)wantGift=true}
+  if(!out.length){
+    const s=text.replace(/[，。！？,.!?]/g,' ').trim().split(/\s+/).pop()||'';
+    const short=s.slice(0,10);
+    out.push({n:newName(),t:pick(['哈哈哈哈','确实','有道理','真的假的','笑死','主播说得对','同意','+1'])});
+    if(short.length>=2&&Math.random()<.6)out.push({n:newName(),t:pick([`${short}？`,`${short}哈哈哈`,`主播说${short}`,`${short}+1`])});
+  }
+  if(wantGift)out.push({n:newName(),g:weighted().n,k:ri(1,5)});
+  return out;
+}
+async function runAI(){
+  if(!V.on||V.aiBusy||!V.pending)return;
+  const said=V.pending;V.pending='';V.aiBusy=true;V.lastAI=Date.now();
+  try{
+    const list=await askAI(said);
+    if(Array.isArray(list)&&list.length){
+      list.slice(0,12).forEach((c,i)=>{if(c&&(c.t||c.g)){const it={n:String(c.n||newName()).slice(0,12),t:c.t?String(c.t).slice(0,40):''};if(c.g&&giftByName(String(c.g))){it.g=String(c.g);it.k=c.k|0||1}V.queue.splice(2+i,0,it)}});
+    }else ruleReplies(said).forEach(c=>V.queue.push(c));
+  }catch(e){ruleReplies(said).forEach(c=>V.queue.push(c))}
+  V.aiBusy=false;if(V.pending)scheduleAI();
+}
+function prompt(said){
+  const title=$('sTitle').value.trim();
+  return `你在模拟一个抖音/TikTok 直播间里的观众弹幕。主播昵称「${$('sName').value.trim()||'主播'}」，直播类型「${$('sTheme').value}」${title?`，标题「${title}」`:''}，当前在线 ${fmtN(V.viewers)} 人。
+主播最近说过：${V.said.slice(-5,-1).join(' / ')||'（刚开播）'}
+主播刚刚说：「${said}」
+
+请生成 8 条不同观众对这句话的真实反应弹幕：口语化、简短（2~20 字）、有人回答主播的问题、有人起哄、有人跑题、有人提问，语气多样，可以用网络用语，不要 emoji，不要重复。昵称要像真实中文网名且各不相同。
+如果主播提到礼物、感谢、求支持，可以有 1~2 位观众送礼，礼物名只能从：玫瑰、小心心、可乐、星星、钻石、跑车、火箭 中选。
+不要生成色情、辱骂、政治内容。
+只输出 JSON 数组，不要其他文字，格式：[{"n":"昵称","t":"弹幕"},{"n":"昵称","t":"弹幕","g":"礼物名","k":数量}]`;
+}
+function parseList(text){
+  const s=String(text||'');const a=s.indexOf('['),b=s.lastIndexOf(']');
+  if(a<0||b<=a)return null;try{return JSON.parse(s.slice(a,b+1))}catch(e){return null}
+}
+let sample=null,dict=null;
+async function askAI(said){
+  const api=$('sApi').value.trim().replace(/\/+$/,''),key=$('sKey').value.trim();
+  if(api&&key){
+    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);
+    try{
+      const r=await fetch(api+'/chat/completions',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+        body:JSON.stringify({model:$('sModel').value.trim()||'deepseek-chat',temperature:1.1,messages:[{role:'user',content:prompt(said)}]})});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      const j=await r.json();return parseList(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content);
+    }catch(e){if(!askAI.warned){askAI.warned=1;toast('AI 接口调用失败，已改用关键词弹幕')}return null}
+    finally{clearTimeout(to)}
+  }
+  if(sample){
+    try{const r=await sample(prompt(said),{cache:false,modelTier:'default'});return parseList(r.text)}
+    catch(e){if(e&&e.code==='not_granted')sample=null;return null}
+  }
+  return null;
+}
+
+/* ---------- audience engine ---------- */
+let tickT;
+function tick(){
+  if(!V.on)return;
+  const h=V.heat;
+  if(!document.hidden){
+    const it=V.queue.shift();
+    if(it){if(it.t)add('',it.n,it.t);if(it.g){const g=giftByName(it.g);if(g)gift(it.n,g,it.k||1)}}
+    else{
+      const r=Math.random();
+      if(r<.55)add('',newName(),Math.random()<.55?pick(THEME[$('sTheme').value]||GENERIC):pick(GENERIC));
+      else if(r<.8){const n=newName();add('sys',n,Math.random()<.8?'来了':'通过分享来了')}
+      else if(r<.8+.03*h){gift(newName(),weighted(),Math.random()<.7?1:ri(2,10))}
+      else if(r<.95){V.fans++;add('sys',newName(),'关注了主播')}
+      else add('sys',newName(),'分享了直播间');
+    }
+    const n=ri(0,h);for(let i=0;i<n;i++)setTimeout(heart,i*150);
+    V.likes+=ri(2,12)*h;
+  }
+  const base=[2600,1700,1100,700,420][h-1];
+  tickT=setTimeout(tick,V.queue.length?Math.max(350,base*.6):rnd(base*.6,base*1.4));
+}
+let popT;
+function pop(){
+  if(!V.on)return;
+  const h=V.heat,drift=V.viewers*rnd(-.004,.009)*(h/3)+ri(-3,8);
+  V.viewers=Math.max(1,Math.round(V.viewers+drift));V.peak=Math.max(V.peak,V.viewers);
+  renderTop();
+  const s=Math.floor((Date.now()-V.t0)/1000);$('clock').textContent=(s>=3600?String(s/3600|0)+':':'')+String((s/60|0)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  popT=setTimeout(pop,1000);
+}
+
+/* ---------- camera ---------- */
+let stream=null,facing='user';
+async function startCam(){
+  stopCam();
+  $('fileVid').hidden=true;$('fileImg').hidden=true;
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nomedia');
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}},audio:false});
+    const c=$('cam');c.srcObject=stream;c.hidden=false;c.classList.toggle('mirror',facing==='user');
+    try{await c.play()}catch(e){}
+    $('noCam').hidden=true;
+  }catch(e){
+    $('cam').hidden=true;$('noCam').hidden=false;
+    $('noCamMsg').textContent=!window.isSecureContext?'摄像头需要 HTTPS 访问。部署到 GitHub Pages 或你的 HTTPS 域名后即可使用。':
+      (e&&e.name==='NotAllowedError')?'摄像头权限被拒绝或当前页面不允许使用摄像头（在 claude.ai 预览里无法使用）。':'没有找到可用的摄像头。';
+  }
+}
+function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+$('retryCam').addEventListener('click',startCam);
+$('flip').addEventListener('click',()=>{facing=facing==='user'?'environment':'user';startCam()});
+$('pickMedia').addEventListener('click',()=>$('mediaFile').click());
+$('mediaFile').addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;const url=URL.createObjectURL(f);
+  if(f.type.startsWith('video')){const v=$('fileVid');v.src=url;v.hidden=false;v.play().catch(()=>{});$('fileImg').hidden=true}
+  else{$('fileImg').src=url;$('fileImg').hidden=false;$('fileVid').hidden=true}
+  $('noCam').hidden=true;
+});
+
+/* ---------- speech recognition ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,listening=false,mode='';
+function setMic(on){listening=on;$('mic').classList.toggle('on',on)}
+function startSpeech(){
+  if(dict){
+    mode='dict';
+    dict.start().then(()=>setMic(true)).catch(e=>{setMic(false);if(e&&e.code==='not_granted')dict=null;startNative()});
+    return;
+  }
+  startNative();
+}
+function startNative(){
+  if(!SR){toast('这个浏览器不支持语音识别，可以在下方打字和观众互动');return}
+  mode='native';
+  try{
+    rec=new SR();rec.lang='zh-CN';rec.continuous=true;rec.interimResults=true;
+    rec.onresult=e=>{let fin='',part='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript;else part+=r[0].transcript}
+      if(part)caption(part,false);if(fin){caption(fin,true);heard(fin)}};
+    rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){setMic(false);toast('麦克风不可用：请允许麦克风权限，或直接打字互动')}};
+    rec.onend=()=>{if(listening&&mode==='native'){try{rec.start()}catch(e){setMic(false)}}};
+    rec.start();setMic(true);
+  }catch(e){setMic(false);toast('语音识别启动失败，可以打字互动')}
+}
+function stopSpeech(){
+  const was=mode;setMic(false);mode='';
+  if(was==='dict'&&dict)dict.stop().catch(()=>{});
+  if(was==='native'&&rec)try{rec.stop()}catch(e){}
+}
+$('mic').addEventListener('click',()=>{listening?stopSpeech():startSpeech()});
+
+/* ---------- interactions ---------- */
+$('form').addEventListener('submit',e=>{e.preventDefault();const t=$('msg').value.trim();if(!t)return;$('msg').value='';add('me',$('sName').value.trim()||'主播',t);heard(t)});
+$('likeBtn').addEventListener('click',()=>{heart();heart();V.likes+=1});
+$('giftBtn').addEventListener('click',()=>{renderRank();$('rankSheet').hidden=false});
+$('rankSheet').addEventListener('click',e=>{if(e.target.id==='rankSheet')$('rankSheet').hidden=true});
+let tapT=0;$('screen').addEventListener('click',e=>{if(e.target.closest('button'))return;const n=Date.now();if(n-tapT<320){for(let i=0;i<4;i++)setTimeout(heart,i*80);V.likes+=4}tapT=n});
+
+/* ---------- start / end ---------- */
+$('startBtn').addEventListener('click',()=>{
+  saveSet();
+  startSpeech();            // must be first, straight from the click
+  startCam();
+  const name=$('sName').value.trim()||'主播';
+  $('hostName').textContent=name;$('hostAv').textContent=name[0];
+  Object.assign(V,{on:true,t0:Date.now(),viewers:Math.max(1,parseInt($('sViewers').value,10)||12800),likes:0,gifts:{},giftTotal:0,fans:0,queue:[],said:[],pending:'',heat:+$('sHeat').value||3});
+  V.peak=V.viewers;V.likes=Math.round(V.viewers*rnd(3,9));V.likes0=V.likes;
+  feed.replaceChildren();
+  add('notice','','欢迎来到直播间！倡导文明直播，严禁低俗、违法内容。');
+  for(let i=0;i<4;i++)add('',newName(),pick(GENERIC));
+  renderTop();renderFaces();
+  $('setup').hidden=true;$('endScr').hidden=true;
+  clearTimeout(tickT);clearTimeout(popT);tick();pop();
+});
+$('endBtn').addEventListener('click',()=>{
+  const s=Math.floor((Date.now()-V.t0)/1000);
+  $('endLead').textContent=`本场时长 ${s/60|0} 分 ${s%60} 秒`;
+  const st=[['最高在线',fmtN(V.peak)],['新增点赞',fmtN(V.likes-V.likes0)],['收到音浪',fmtN(V.giftTotal)],['新增粉丝',fmtN(V.fans)]];
+  $('stats').innerHTML=st.map(([k,v])=>`<div><b>${v}</b><small>${k}</small></div>`).join('');
+  $('endScr').hidden=false;
+});
+$('backBtn').addEventListener('click',()=>$('endScr').hidden=true);
+$('againBtn').addEventListener('click',()=>{V.on=false;clearTimeout(tickT);clearTimeout(popT);stopSpeech();stopCam();$('endScr').hidden=true;$('setup').hidden=false});
+
+/* claude.ai: AI + dictation light up when available */
+const C=window.claude;
+if(C&&C.use){
+  C.use('sample').then(s=>{sample=s}).catch(()=>{});
+  C.use('dictation').then(d=>{if(!d)return;dict=d;
+    d.onPartial(({text})=>caption(text,false));
+    d.onFinal(({text})=>{caption(text,true);heard(text)});
+    d.onState(({state})=>{if(mode==='dict')setMic(state==='listening')});
+  }).catch(()=>{});
+}
+}
+</script>
+</body>
+</html>
