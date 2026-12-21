@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>直播后台</title>
+<style>
+:root{color-scheme:dark;--bg:#0e0e13;--card:#17171f;--line:#ffffff14;--ink:#f2f2f5;--mute:#ffffff8c;--pink:#fe2c55;--cyan:#25f4ee;--gold:#ffc83d;--green:#3ddc84}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;height:40px;padding:0 14px;background:#ffffff14;font-weight:600;white-space:nowrap}
+button:hover{background:#ffffff22}
+button.p{background:var(--pink)}button.p:hover{background:#ff4d6f}
+button.danger{background:#3a1018;color:#ff8a9c}
+button.sm{height:32px;padding:0 10px;font-size:13px;border-radius:8px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+input,select{height:40px;border-radius:10px;border:1px solid #ffffff24;background:#ffffff0d;padding:0 10px;font-size:16px;width:100%}
+select option{background:var(--card)}
+header{position:sticky;top:0;z-index:5;background:#0e0e13ee;backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.hd{max-width:1240px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hd h1{margin:0;font-size:20px;font-weight:800}
+.st{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
+.st i{width:8px;height:8px;border-radius:50%;background:#666}
+.st.live i{background:var(--pink);animation:b 1s infinite}.st.ok i{background:var(--green)}
+@keyframes b{50%{opacity:.3}}
+.hd .sp{flex:1}
+main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.k{background:var(--card);border-radius:14px;padding:14px 16px}
+.k small{color:var(--mute);font-size:13px}
+.k b{display:block;font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+.k.hl b{color:var(--pink)}.k.cy b{color:var(--cyan)}.k.gd b{color:var(--gold)}
+.cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:start}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.col{display:grid;gap:16px}
+.card{background:var(--card);border-radius:14px;padding:16px}
+.card h2{margin:0 0 12px;font-size:16px;display:flex;align-items:center;gap:8px}
+.card h2 small{font-weight:400;color:var(--mute);font-size:13px}
+.r{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.r label{width:6.5em;flex:none;color:var(--mute);font-size:14px}
+.r input[type=range]{accent-color:var(--pink);border:0;background:none;padding:0}
+.hint{font-size:12px;color:var(--mute);margin:-4px 0 10px}
+.vid{position:relative;aspect-ratio:9/16;max-height:420px;background:#000;border-radius:12px;overflow:hidden;margin:0 auto}
+.vid video{width:100%;height:100%;object-fit:cover}
+.vid button{position:absolute;right:8px;bottom:8px}
+.vid p{position:absolute;inset:0;margin:0;display:grid;place-items:center;color:var(--mute);font-size:13px;text-align:center;padding:20px}
+.list{display:flex;flex-direction:column;max-height:460px;overflow:auto}
+.row{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:14px}
+.row .n{color:#a8d8ff;flex:none;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .t{flex:1;overflow-wrap:anywhere}
+.row .tm{color:var(--mute);font-size:12px;flex:none;font-variant-numeric:tabular-nums}
+.row.sys .t,.row.sys .n{color:#ffe08a}.row.gift .t{color:var(--gold)}.row.me .n{color:var(--pink)}
+.badge{font-size:11px;font-weight:700;padding:0 6px;border-radius:5px;flex:none}
+.badge.re{background:var(--cyan);color:#000}.badge.ai{background:#ffffff1f;color:#ccc}.badge.mu{background:#3a1018;color:#ff8a9c}
+.x{width:30px;height:30px;padding:0;border-radius:8px;background:none;color:var(--mute);flex:none}
+.x:hover{background:#3a1018;color:#ff8a9c}
+.seg{display:flex;gap:4px;background:#ffffff0d;border-radius:10px;padding:3px;margin-left:auto}
+.seg button{height:28px;padding:0 10px;font-size:13px;background:none;border-radius:8px}
+.seg button.on{background:#ffffff1f}
+.empty{color:var(--mute);font-size:14px;padding:12px 0}
+.rank .c{color:var(--gold);font-weight:700;margin-left:auto}
+#login{max-width:480px;margin:12vh auto;padding:24px}
+#login h1{font-size:30px;margin:0 0 8px}
+#login p{color:var(--mute)}
+.wrap{display:flex;gap:8px;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#000e;border:1px solid var(--line);border-radius:10px;padding:10px 16px;font-size:14px;opacity:0;transition:.25s;pointer-events:none}
+#toast.show{opacity:1}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <h1>直播后台</h1>
+  <p>粘贴主播端「邀请观众」里的后台链接。</p>
+  <div class="r"><input id="linkIn" placeholder="https://.../admin.html#房间号.密钥" autocomplete="off"></div>
+  <button class="p" id="loginBtn" type="button">进入后台</button>
+</div>
+
+<div id="dash" hidden>
+<header><div class="hd">
+  <h1>直播后台</h1>
+  <span class="st" id="st"><i></i><span id="stTxt">连接中…</span></span>
+  <span class="st" id="room"></span>
+  <span class="sp"></span>
+  <span class="st" id="dur"></span>
+  <button id="expJson" type="button" class="sm">导出数据</button>
+  <button id="expCsv" type="button" class="sm">导出弹幕 CSV</button>
+  <button id="endBtn" type="button" class="sm danger">结束直播</button>
+</div></header>
+<main>
+  <section class="kpis">
+    <div class="k hl"><small>在线总数</small><b id="kTotal">–</b></div>
+    <div class="k"><small>AI 观众</small><b id="kAi">–</b></div>
+    <div class="k cy"><small>真人观众</small><b id="kReal">–</b></div>
+    <div class="k"><small>点赞</small><b id="kLikes">–</b></div>
+    <div class="k gd"><small>音浪</small><b id="kGift">–</b></div>
+    <div class="k"><small>新增粉丝</small><b id="kFans">–</b></div>
+  </section>
+
+  <div class="cols">
+    <div class="col">
+      <div class="card">
+        <h2>直播画面 <small id="hostName"></small></h2>
+        <div class="vid"><video id="v" playsinline autoplay muted></video><p id="vNo">等待主播画面…</p><button type="button" class="sm" id="snd">开声音</button></div>
+      </div>
+
+      <div class="card">
+        <h2>数据调整</h2>
+        <div class="r"><label for="iV">AI 观众数</label><input id="iV" type="number" inputmode="numeric" min="0"><button type="button" data-set="setV" data-src="iV">设定</button></div>
+        <div class="r"><label for="iL">点赞数</label><input id="iL" type="number" inputmode="numeric" min="0"><button type="button" data-set="setL" data-src="iL">设定</button></div>
+        <div class="r"><label for="iF">新增粉丝</label><input id="iF" type="number" inputmode="numeric" min="0"><button type="button" data-set="setFans" data-src="iF">设定</button></div>
+        <div class="r"><label for="iH">弹幕热度 <span id="hLbl"></span></label><input id="iH" type="range" min="1" max="5"></div>
+        <div class="r"><label for="iT">直播标题</label><input id="iT" maxlength="40"><button type="button" data-set="setTitle" data-src="iT">保存</button></div>
+        <div class="r"><label for="iTh">直播类型</label><select id="iTh"><option>闲聊</option><option>带货</option><option>游戏</option><option>唱歌才艺</option><option>知识分享</option><option>户外</option><option>美食</option></select></div>
+        <div class="r"><label for="iJ">批量进场</label><input id="iJ" type="number" inputmode="numeric" min="1" max="50" value="10"><button type="button" data-set="join" data-src="iJ">进场</button></div>
+      </div>
+
+      <div class="card">
+        <h2>插入互动 <small>以 AI 观众身份发出</small></h2>
+        <div class="r"><label for="sN">昵称</label><input id="sN" maxlength="12" placeholder="留空随机"></div>
+        <div class="r"><label for="sT">弹幕</label><input id="sT" maxlength="80" placeholder="输入弹幕内容"><button type="button" id="sayBtn" class="p">发送</button></div>
+        <div class="r"><label for="gI">礼物</label><select id="gI"></select><input id="gK" type="number" min="1" max="99" value="1" style="width:5em;flex:none" aria-label="数量"><button type="button" id="giftBtn">送出</button></div>
+      </div>
+
+      <div class="card">
+        <h2>置顶公告</h2>
+        <div class="r"><input id="pinIn" maxlength="60" placeholder="比如：今晚 10 点抽奖"><button type="button" id="pinBtn" class="p">置顶</button><button type="button" id="unpinBtn">取消</button></div>
+        <p class="hint" id="pinNow"></p>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card">
+        <h2>真人观众 <small id="pc"></small></h2>
+        <div class="list" id="people"></div>
+      </div>
+      <div class="card">
+        <h2>实时弹幕 <div class="seg" id="filt"><button type="button" data-f="all" class="on">全部</button><button type="button" data-f="real">仅真人</button><button type="button" data-f="ai">仅 AI</button></div></h2>
+        <div class="list" id="feed"></div>
+      </div>
+      <div class="card">
+        <h2>礼物榜</h2>
+        <div class="list rank" id="rank"></div>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+<div id="toast"></div>
+
+<script src="peerjs.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const str=(v,n)=>String(v==null?'':v).slice(0,n);
+const fmtN=n=>{n=+n||0;return n>=10000?(n/10000).toFixed(n>=100000?0:1).replace(/\.0$/,'')+'万':String(Math.round(n))};
+let toastT;const toast=t=>{$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),2200)};
+const PEER_PREFIX='ailive-room-';
+const GIFTS=[['rose','玫瑰'],['heart','小心心'],['cola','可乐'],['star','星星'],['diamond','钻石'],['car','跑车'],['rocket','火箭'],['castle','梦幻城堡']];
+$('gI').innerHTML=GIFTS.map(([id,n])=>`<option value="${id}">${n}</option>`).join('');
+const HEAT=['冷清','一般','热闹','火爆','爆满'];
+
+let ROOM='',TOKEN='',peer=null,conn=null,S=null,LOG=[],filt='all',ended=false;
+function parseLink(s){const m=String(s).match(/#?([a-z0-9]{6})\.([A-Za-z0-9]{20})\s*$/);return m?[m[1],m[2]]:null}
+function boot(){
+  const p=parseLink(location.hash);
+  if(!p){$('login').hidden=false;return}
+  [ROOM,TOKEN]=p;$('login').hidden=true;$('dash').hidden=false;$('room').textContent='房间 '+ROOM;
+  connect();
+}
+$('loginBtn').addEventListener('click',()=>{const p=parseLink($('linkIn').value.trim());if(!p){toast('链接格式不对');return}location.hash=p[0]+'.'+p[1];boot()});
+$('linkIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
+
+function status(cls,t){$('st').className='st '+cls;$('stTxt').textContent=t}
+function connect(){
+  if(!window.Peer){status('','实时组件加载失败');return}
+  status('','连接中…');
+  peer=new Peer(undefined,{config:{iceServers:[{urls:'stun:stun.miwifi.com:3478'},{urls:'stun:stun.chat.bilibili.com:3478'},{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]},debug:0});
+  peer.on('open',link);
+  peer.on('error',e=>{if(e.type==='peer-unavailable'){status('','主播未开播，自动重试中…');setTimeout(link,5000)}else{status('','网络错误，重试中…');setTimeout(()=>{try{peer.reconnect()}catch(x){}},3000)}});
+  peer.on('call',call=>{call.answer();call.on('stream',s=>{$('v').srcObject=s;$('vNo').hidden=true;$('v').play().catch(()=>{})})});
+}
+function link(){
+  if(!peer||peer.destroyed||(conn&&conn.open))return;
+  conn=peer.connect(PEER_PREFIX+ROOM,{reliable:true});
+  conn.on('open',()=>{conn.send({e:'auth',k:TOKEN})});
+  conn.on('data',onData);
+  conn.on('close',()=>{if(!ended){status('','连接断开，重连中…');setTimeout(link,3000)}});
+}
+function cmd(c,extra){if(!conn||!conn.open){toast('未连接到主播');return false}conn.send({e:'cmd',c,...extra});return true}
+
+function onData(d){
+  if(!d||typeof d!=='object')return;
+  if(d.e==='authfail'){ended=true;status('','后台密钥无效或已更换');toast('后台密钥无效，请从主播端重新复制链接');return}
+  if(d.e==='hist'){LOG=(Array.isArray(d.log)?d.log:[]).map(norm);renderFeed();return}
+  if(d.e==='adm'){S=d;render();return}
+  if(d.e==='m'){LOG.push(norm(d));if(LOG.length>600)LOG.shift();appendRow(LOG[LOG.length-1]);return}
+  if(d.e==='del'){const l=LOG.find(x=>x.id==d.id);if(l)l.del=1;const el=$('feed').querySelector(`[data-id="${CSS.escape(String(d.id))}"]`);if(el)el.remove();return}
+  if(d.e==='end'){ended=true;status('','直播已结束');toast('直播已结束');return}
+}
+const norm=x=>({id:str(x.id,12),k:str(x.k,8),n:str(x.n,12),t:str(x.t,80),r:!!x.r,ts:+x.ts||Date.now(),del:x.del?1:0});
+
+/* ---------- render ---------- */
+let editing=null;
+['iV','iL','iF','iT'].forEach(i=>{$(i).addEventListener('focus',()=>editing=i);$(i).addEventListener('blur',()=>editing=null)});
+function setIf(id,v){if(editing!==id&&document.activeElement!==$(id))$(id).value=v}
+function render(){
+  if(!S)return;
+  if(S.on){status('live','直播中')}else if(!ended){status('ok','已连接 · 未开播')}
+  $('hostName').textContent=str(S.name,12);
+  $('kTotal').textContent=fmtN(S.ai+S.real);$('kAi').textContent=fmtN(S.ai);$('kReal').textContent=S.real|0;
+  $('kLikes').textContent=fmtN(S.likes);$('kGift').textContent=fmtN(S.gift);$('kFans').textContent=fmtN(S.fans);
+  if(S.t0){const s=Math.max(0,Math.floor((Date.now()-S.t0)/1000));$('dur').textContent=`已播 ${s/3600|0}:${String((s/60|0)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')} · 峰值 ${fmtN(S.peak)} · 真人峰值 ${S.realPeak|0}`}
+  setIf('iV',S.ai);setIf('iL',S.likes);setIf('iF',S.fans);setIf('iT',str(S.title,40));
+  if(document.activeElement!==$('iH')){$('iH').value=S.heat;$('hLbl').textContent=HEAT[(S.heat|0)-1]||''}
+  if(document.activeElement!==$('iTh'))$('iTh').value=S.theme;
+  $('pinNow').textContent=S.pin?'当前公告：'+S.pin:'当前没有置顶公告';
+  // people
+  const ppl=Array.isArray(S.people)?S.people:[];
+  $('pc').textContent=ppl.length+' 人在线';
+  const pk=JSON.stringify(ppl.map(p=>[p.id,p.m,p.c]));
+  if(pk!==render.pk){render.pk=pk;
+    const box=$('people');box.replaceChildren();
+    if(!ppl.length){const e=document.createElement('div');e.className='empty';e.textContent='暂时没有真人观众';box.append(e)}
+    for(const p of ppl){
+      const r=document.createElement('div');r.className='row';
+      const n=document.createElement('span');n.className='n';n.textContent=str(p.n,12);
+      const t=document.createElement('span');t.className='t';t.textContent=`弹幕 ${p.c|0} 条 · ${p.t?new Date(p.t).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+' 进入':''}`;
+      r.append(n);if(p.m){const b=document.createElement('span');b.className='badge mu';b.textContent='已禁言';r.append(b)}r.append(t);
+      const mu=document.createElement('button');mu.type='button';mu.className='sm';mu.textContent=p.m?'解除禁言':'禁言';mu.onclick=()=>cmd('mute',{id:p.id,on:!p.m});
+      const kk=document.createElement('button');kk.type='button';kk.className='sm danger';kk.textContent='踢出';
+      kk.onclick=()=>{if(kk.dataset.c){cmd('kick',{id:p.id});toast('已踢出 '+str(p.n,12))}else{kk.dataset.c=1;kk.textContent='确认踢出';setTimeout(()=>{kk.dataset.c='';kk.textContent='踢出'},3000)}};
+      r.append(mu,kk);box.append(r);
+    }
+  }
+  // rank
+  const rk=Array.isArray(S.rank)?S.rank:[];
+  const rkk=JSON.stringify(rk);
+  if(rkk!==render.rk){render.rk=rkk;const box=$('rank');box.replaceChildren();
+    if(!rk.length){const e=document.createElement('div');e.className='empty';e.textContent='还没有礼物';box.append(e)}
+    rk.forEach(([n,c,real],i)=>{const r=document.createElement('div');r.className='row';
+      const no=document.createElement('span');no.className='tm';no.textContent=i+1;
+      const nm=document.createElement('span');nm.className='n';nm.textContent=str(n,12);
+      const b=document.createElement('span');b.className='badge '+(real?'re':'ai');b.textContent=real?'真人':'AI';
+      const cc=document.createElement('span');cc.className='c';cc.textContent=fmtN(c);
+      r.append(no,nm,b,cc);box.append(r)});
+  }
+}
+function rowEl(l){
+  const r=document.createElement('div');r.className='row '+l.k;r.dataset.id=l.id;
+  const tm=document.createElement('span');tm.className='tm';tm.textContent=new Date(l.ts).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const b=document.createElement('span');b.className='badge '+(l.r?'re':'ai');b.textContent=l.k==='me'?'主播':l.r?'真人':'AI';
+  const n=document.createElement('span');n.className='n';n.textContent=l.n;
+  const t=document.createElement('span');t.className='t';t.textContent=l.t;
+  const x=document.createElement('button');x.type='button';x.className='x';x.title='删除这条';x.setAttribute('aria-label','删除这条');x.textContent='✕';x.onclick=()=>cmd('del',{id:l.id});
+  r.append(tm,b,n,t,x);return r;
+}
+const show=l=>!l.del&&(filt==='all'||(filt==='real'?l.r:!l.r));
+function renderFeed(){const box=$('feed');box.replaceChildren(...LOG.filter(show).slice(-200).map(rowEl));box.scrollTop=box.scrollHeight}
+function appendRow(l){if(!show(l))return;const box=$('feed');const at=box.scrollHeight-box.scrollTop-box.clientHeight<60;box.append(rowEl(l));while(box.children.length>200)box.firstChild.remove();if(at)box.scrollTop=box.scrollHeight}
+$('filt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.f;[...$('filt').children].forEach(x=>x.classList.toggle('on',x===b));renderFeed()});
+
+/* ---------- controls ---------- */
+document.querySelectorAll('[data-set]').forEach(b=>b.addEventListener('click',()=>{const v=$(b.dataset.src).value;if(cmd(b.dataset.set,{v}))toast('已更新')}));
+$('iH').addEventListener('input',()=>$('hLbl').textContent=HEAT[$('iH').value-1]);
+$('iH').addEventListener('change',()=>cmd('setHeat',{v:$('iH').value}));
+$('iTh').addEventListener('change',()=>cmd('setTheme',{v:$('iTh').value}));
+$('sayBtn').addEventListener('click',()=>{const t=$('sT').value.trim();if(!t)return;if(cmd('say',{n:$('sN').value.trim(),t})){$('sT').value=''}});
+$('sT').addEventListener('keydown',e=>{if(e.key==='Enter')$('sayBtn').click()});
+$('giftBtn').addEventListener('click',()=>{if(cmd('gift',{n:$('sN').value.trim(),id:$('gI').value,k:$('gK').value}))toast('已送出')});
+$('pinBtn').addEventListener('click',()=>{const t=$('pinIn').value.trim();if(t&&cmd('pin',{t}))toast('已置顶')});
+$('unpinBtn').addEventListener('click',()=>{if(cmd('pin',{t:''}))$('pinIn').value=''});
+$('snd').addEventListener('click',()=>{const v=$('v');v.muted=!v.muted;v.play().catch(()=>{});$('snd').textContent=v.muted?'开声音':'静音'});
+$('endBtn').addEventListener('click',()=>{const b=$('endBtn');if(b.dataset.c){cmd('end',{});b.dataset.c='';b.textContent='结束直播'}else{b.dataset.c=1;b.textContent='再点一次确认结束';setTimeout(()=>{b.dataset.c='';b.textContent='结束直播'},3000)}});
+
+/* ---------- export ---------- */
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`};
+$('expJson').addEventListener('click',()=>download(`直播数据-${stamp()}.json`,JSON.stringify({exportedAt:new Date().toISOString(),stats:S,messages:LOG},null,2),'application/json'));
+$('expCsv').addEventListener('click',()=>{
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const rows=[['时间','类型','来源','昵称','内容','已删除']].concat(LOG.map(l=>[new Date(l.ts).toLocaleString('zh-CN'),{'':'弹幕',sys:'系统',gift:'礼物',me:'主播'}[l.k]||l.k,l.k==='me'?'主播':l.r?'真人':'AI',l.n,l.t,l.del?'是':'']));
+  download(`直播弹幕-${stamp()}.csv`,'\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n'),'text/csv');
+});
+
+setInterval(()=>{if(S&&S.on)render()},1000);
+boot();
+}
+</script>
+</body>
+</html>

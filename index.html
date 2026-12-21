@@ -44,7 +44,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #rec i{width:6px;height:6px;border-radius:50%;background:var(--pink);animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.2}}
 #inviteBtn{background:var(--cyan);color:#000;font-weight:700;border-radius:999px;padding:0 10px;height:24px;font-size:12px}
-#realTag{color:var(--cyan)}
+#aiNote{color:#ffffffc8}
+#pin{position:absolute;z-index:5;top:calc(env(safe-area-inset-top) + 82px);left:8px;max-width:70%;background:#00000066;border-left:3px solid var(--gold);border-radius:4px 10px 10px 4px;padding:4px 10px;font-size:13px;overflow-wrap:anywhere}
+#pin::before{content:"公告 ";color:var(--gold);font-weight:700}
 
 #feedWrap{position:absolute;z-index:4;left:0;bottom:calc(env(safe-area-inset-bottom) + 60px);width:78%;height:36%;-webkit-mask:linear-gradient(transparent,#000 20%);mask:linear-gradient(transparent,#000 20%)}
 #feed{height:100%;overflow-y:auto;padding:0 8px 4px;display:flex;flex-direction:column;gap:4px;scrollbar-width:none;overscroll-behavior:contain}
@@ -176,9 +178,10 @@ details p{font-size:12px;color:#ffffff90;margin:8px 0}
   <div class="sub">
     <span class="tag" id="likeTag">本场点赞 0</span>
     <span class="tag" id="rec"><i></i><span id="clock">00:00</span></span>
-    <span class="tag" id="realTag">真人 0</span>
-    <button type="button" id="inviteBtn" hidden>邀请真人观众</button>
+    <span class="tag" id="aiNote" hidden>含 AI 互动观众</span>
+    <button type="button" id="inviteBtn" hidden>邀请观众</button>
   </div>
+  <div id="pin" hidden></div>
 
   <div id="banners"></div>
   <div id="big"></div>
@@ -211,12 +214,16 @@ details p{font-size:12px;color:#ffffff90;margin:8px 0}
     </div>
   </div>
   <div class="sheet" id="shareSheet" hidden>
-    <div class="panel" role="dialog" aria-label="邀请真人观众">
-      <h2>邀请真人观众</h2>
+    <div class="panel" role="dialog" aria-label="邀请观众">
+      <h2>邀请观众</h2>
       <p>把链接发给朋友，对方用手机或电脑浏览器打开，就能看到你的画面、听到声音，并发弹幕、点赞、送礼。</p>
       <div class="link"><code id="shareUrl"></code><button type="button" id="copyBtn">复制</button></div>
       <p id="shareState">连接服务器中…</p>
-      <p>真人观众看到的 AI 弹幕会带「AI」标记。点对点直连，同时在线的真人建议 10 人以内。</p>
+      <p>观众进入时会看到「本直播间含 AI 互动观众」的提示。点对点直连，同时在线的真人建议 10 人以内。</p>
+      <h2 style="margin-top:16px">后台链接</h2>
+      <p>只给自己用，不要外传：拿到这个链接的人可以查看和修改直播间数据。</p>
+      <div class="link"><code id="adminUrl"></code><button type="button" id="copyAdmin">复制</button></div>
+      <button type="button" id="resetAdmin" style="font-size:12px;color:#ffffff90;height:36px">更换后台密钥（旧链接失效）</button>
     </div>
   </div>
 
@@ -264,7 +271,7 @@ details p{font-size:12px;color:#ffffff90;margin:8px 0}
     <label class="f">你的昵称<input id="vName" maxlength="12" placeholder="起个昵称"></label>
     <div class="spacer"></div>
     <button class="big" type="button" id="joinBtn">进入直播间</button>
-    <p class="note">本直播间包含 AI 模拟观众，带「AI」标记的弹幕与礼物由 AI 生成</p>
+    <p class="note">本直播间含 AI 互动观众</p>
   </div>
 
   <!-- end -->
@@ -357,20 +364,19 @@ const giftByName=n=>GIFTS.find(g=>g.n===n||g.id===n);
 const weighted=()=>{const t=GIFTS.reduce((s,g)=>s+g.w,0);let r=Math.random()*t;for(const g of GIFTS){r-=g.w;if(r<=0)return g}return GIFTS[0]};
 
 /* ---------- state ---------- */
-const V={on:false,t0:0,viewers:0,peak:0,likes:0,likes0:0,gifts:{},giftTotal:0,fans:0,queue:[],said:[],pending:'',heat:3,users:{},lastAI:0,aiBusy:false,realPeak:0};
+const V={on:false,t0:0,viewers:0,peak:0,likes:0,likes0:0,gifts:{},giftTotal:0,fans:0,queue:[],said:[],pending:'',heat:3,users:{},lastAI:0,aiBusy:false,realPeak:0,mid:0,log:[],pin:'',banned:new Set(),realGifts:{}};
 function user(n){if(!V.users[n])V.users[n]={lv:Math.random()<.7?ri(1,30):ri(30,60),fan:Math.random()<.35,c:pick(AVC)};return V.users[n]}
 const newName=()=>Math.random()<.85?pick(NAMES):pick(NAMES)+ri(1,999);
 
 /* ---------- feed (o: {real, mine, lv, fan, c}) ---------- */
 const feed=$('feed');
 function add(kind,name,text,o={}){
-  const d=document.createElement('div');d.className='m '+kind+(o.real?' isreal':'')+(o.mine?' mine':'');
+  const d=document.createElement('div');d.className='m '+kind+(o.mine?' mine':'');
+  const id=o.id||(kind==='notice'?0:++V.mid);if(id)d.dataset.id=id;
   if(kind==='notice'){d.textContent=text}
   else{
     if(name&&kind!=='me'){
-      if(o.real){const r=document.createElement('span');r.className='real';r.textContent='真人';d.append(r)}
-      else if(IS_VIEWER){const a=document.createElement('span');a.className='ai';a.textContent='AI';d.append(a)}
-      const lvN=o.lv||(o.real?1:user(name).lv),fan=o.real?false:(o.fan!=null?o.fan:user(name).fan);
+      const lvN=o.lv||user(name).lv,fan=o.fan!=null?o.fan:user(name).fan;
       const lv=document.createElement('span');lv.className='lv';lv.textContent=lvN;lv.style.background=LVC[Math.min(6,lvN/10|0)];d.append(lv);
       if(fan){const f=document.createElement('span');f.className='fan';f.textContent='♥粉丝';d.append(f)}
     }
@@ -380,15 +386,24 @@ function add(kind,name,text,o={}){
   const atB=feed.scrollHeight-feed.scrollTop-feed.clientHeight<50;
   feed.append(d);while(feed.children.length>70)feed.firstChild.remove();
   if(atB)feed.scrollTop=feed.scrollHeight;
-  if(!IS_VIEWER&&kind!=='notice')bcast({e:'m',k:kind,n:name,t:text,r:!!o.real,lv:o.real?1:(name?user(name).lv:0),f:o.real?false:(name?user(name).fan:false)});
+  if(!IS_VIEWER&&kind!=='notice'){
+    const m={e:'m',id,k:kind,n:name,t:text,lv:name?user(name).lv:0,f:name?user(name).fan:false};
+    V.log.push({id,k:kind,n:name,t:text,r:!!o.real,ts:Date.now()});if(V.log.length>500)V.log.shift();
+    bcastViewers(m);bcastAdmins({...m,r:!!o.real});
+  }
 }
+function delMsg(id){
+  const el=feed.querySelector(`[data-id="${CSS.escape(String(id))}"]`);if(el)el.remove();
+  const l=V.log.find(x=>x.id==id);if(l)l.del=1;
+  if(!IS_VIEWER)bcast({e:'del',id});
+}
+function setPin(t){t=str(t,60).trim();V.pin=t;$('pin').textContent=t;$('pin').hidden=!t;if(!IS_VIEWER)bcast({e:'pin',t})}
 
 /* ---------- top ---------- */
 let realCount=0;
 function renderTop(){
   $('vc').textContent=fmtN(V.viewers+realCount);$('hostSub').textContent=fmtN(V.viewers+realCount)+'人';
   $('likeTag').textContent='本场点赞 '+fmtN(V.likes);
-  $('realTag').textContent='真人 '+realCount;
 }
 function topFaces(){
   const top=Object.entries(V.gifts).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]);
@@ -413,8 +428,7 @@ function heart(){
 /* ---------- gifts ---------- */
 function giftFx(name,g,count,real){
   const b=document.createElement('div');b.className='gb';
-  b.innerHTML=`<div class="av" style="background:${real?'#0aa3c2':user(name).c}">${esc(String(name)[0])}</div><div><b>${esc(name)}</b><small>${real?'':'AI · '}送出${esc(g.n)}</small></div>${ICON[g.id]}<em>x${count}</em>`;
-  if(!IS_VIEWER)b.querySelector('small').textContent=(real?'真人 · ':'')+'送出'+g.n;
+  b.innerHTML=`<div class="av" style="background:${user(name).c}">${esc(String(name)[0])}</div><div><b>${esc(name)}</b><small>送出${esc(g.n)}</small></div>${ICON[g.id]}<em>x${count}</em>`;
   $('banners').append(b);setTimeout(()=>b.remove(),3500);
   while($('banners').children.length>2)$('banners').firstChild.remove();
   if(g.big){const w=document.createElement('div');w.className='bg';w.innerHTML=ICON[g.id];const p=document.createElement('p');p.textContent=`${name} 送出 ${g.n}`;w.append(p);$('big').replaceChildren(w);setTimeout(()=>w.remove(),2700)}
@@ -423,10 +437,10 @@ function giftFx(name,g,count,real){
 function gift(name,g,count,real){
   count=Math.max(1,Math.min(99,count|0));
   V.gifts[name]=(V.gifts[name]||0)+g.c*count;V.giftTotal+=g.c*count;
-  if(real&&V.users[name])V.users[name].c='#0aa3c2';
+  if(real)V.realGifts[name]=1;
   add('gift',name,`送出了 ${g.n} x${count}`,{real});
   giftFx(name,g,count,real);
-  bcast({e:'g',n:name,id:g.id,k:count,r:!!real});
+  bcast({e:'g',n:name,id:g.id,k:count});
   renderFaces(topFaces());
 }
 function renderRank(){
@@ -535,8 +549,9 @@ function pop(){
   V.viewers=Math.max(1,Math.round(V.viewers+drift));V.peak=Math.max(V.peak,V.viewers+realCount);
   renderTop();
   const s=Math.floor((Date.now()-V.t0)/1000);$('clock').textContent=(s>=3600?String(s/3600|0)+':':'')+String((s/60|0)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
-  bcast({e:'s',v:V.viewers,r:realCount,l:V.likes,h:Math.min(4,Math.round((V.likes-lastLikesSent)/(8*V.heat))),fc:topFaces(),t0:V.t0});
+  bcastViewers({e:'s',v:V.viewers+realCount,l:V.likes,h:Math.min(4,Math.round((V.likes-lastLikesSent)/(8*V.heat))),fc:topFaces(),t0:V.t0});
   lastLikesSent=V.likes;
+  bcastAdmins(adminState());
   popT=setTimeout(pop,1000);
 }
 
@@ -599,9 +614,47 @@ $('mic').addEventListener('click',()=>{listening?stopSpeech():startSpeech()});
 
 /* ---------- real-time: host side ---------- */
 let peer=null;const conns=new Map(); // peerId -> {conn, call, name}
-function bcast(msg){
+function sendTo(filter,msg){
   if(IS_VIEWER||!conns.size)return;
-  for(const c of conns.values())if(c.conn.open)try{c.conn.send(msg)}catch(e){}
+  for(const c of conns.values())if(c.conn.open&&filter(c))try{c.conn.send(msg)}catch(e){}
+}
+const bcast=msg=>sendTo(()=>true,msg);
+const bcastViewers=msg=>sendTo(c=>!c.admin,msg);
+const bcastAdmins=msg=>sendTo(c=>c.admin,msg);
+function adminToken(){
+  if(!/^[A-Za-z0-9]{20}$/.test(saved.adminK||'')){
+    const a=new Uint8Array(20);crypto.getRandomValues(a);
+    saved.adminK=Array.from(a,x=>'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x%56]).join('');
+    try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(e){}
+  }
+  return saved.adminK;
+}
+const adminUrl=()=>location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/?$/,'/')+'admin.html#'+roomId()+'.'+adminToken();
+function adminState(){
+  return {e:'adm',on:V.on,t0:V.t0,ai:V.viewers,real:realCount,likes:V.likes,gift:V.giftTotal,fans:V.fans,peak:V.peak,realPeak:V.realPeak,heat:V.heat,
+    title:$('sTitle').value,theme:$('sTheme').value,name:$('sName').value.trim()||'主播',pin:V.pin,
+    people:[...conns.values()].filter(c=>c.hi).map(c=>({id:c.conn.peer,n:c.name,m:!!c.muted,t:c.jt,c:c.chats||0})),
+    rank:Object.entries(V.gifts).sort((a,b)=>b[1]-a[1]).slice(0,20).map(([n,c])=>[n,c,!!V.realGifts[n]])};
+}
+function doCmd(d){
+  const num=(x,a,b)=>Math.max(a,Math.min(b,Math.round(+x)||0));
+  switch(d.c){
+    case 'setV':V.viewers=num(d.v,0,9999999);V.peak=Math.max(V.peak,V.viewers+realCount);renderTop();break;
+    case 'setL':V.likes=num(d.v,0,999999999);lastLikesSent=V.likes;renderTop();break;
+    case 'setFans':V.fans=num(d.v,0,9999999);break;
+    case 'setHeat':V.heat=num(d.v,1,5);$('sHeat').value=V.heat;heatLbl();break;
+    case 'setTitle':$('sTitle').value=str(d.v,40);saveSet();break;
+    case 'setTheme':if(THEME[d.v]){$('sTheme').value=d.v;saveSet()}break;
+    case 'say':{const t=str(d.t,80).trim();if(t)add('',str(d.n,12).trim()||newName(),t);break}
+    case 'gift':{const g=giftByName(String(d.id));if(g)gift(str(d.n,12).trim()||newName(),g,num(d.k,1,99));break}
+    case 'join':{const n=num(d.v,1,50);for(let i=0;i<n;i++)setTimeout(()=>add('sys',newName(),'来了'),i*150);V.viewers+=n;break}
+    case 'pin':setPin(d.t);break;
+    case 'del':delMsg(d.id);break;
+    case 'mute':{const c=conns.get(String(d.id));if(c){c.muted=!!d.on;if(c.conn.open)c.conn.send({e:'muted',on:c.muted})}break}
+    case 'kick':{const c=conns.get(String(d.id));if(c){V.banned.add(c.name);try{c.conn.send({e:'kicked'})}catch(e){}setTimeout(()=>{try{c.conn.close()}catch(e){}},300)}break}
+    case 'end':endLive();break;
+  }
+  bcastAdmins(adminState());
 }
 function roomId(){
   let id=saved.roomId;
@@ -626,7 +679,7 @@ function hostPeer(retry){
     if(conns.size>=20){conn.on('open',()=>{conn.send({e:'full'});setTimeout(()=>conn.close(),500)});return}
     const rec={conn,call:null,name:'',hi:false};conns.set(conn.peer,rec);
     conn.on('open',()=>{
-      conn.send({e:'hello',name:$('sName').value.trim()||'主播',t0:V.t0,v:V.viewers,r:realCount,l:V.likes,fc:topFaces()});
+      conn.send({e:'hello',name:$('sName').value.trim()||'主播',t0:V.t0,v:V.viewers+realCount,l:V.likes,fc:topFaces(),pin:V.pin});
       callViewer(rec);
     });
     conn.on('data',d=>onViewer(rec,d));
@@ -651,28 +704,38 @@ function updateOutgoing(){
   }
 }
 function onViewer(rec,d){
-  if(!d||typeof d!=='object'||!V.on)return;
+  if(!d||typeof d!=='object')return;
+  if(d.e==='auth'){
+    if(typeof d.k==='string'&&d.k===adminToken()){rec.admin=true;rec.conn.send({e:'hist',log:V.log.filter(x=>!x.del).slice(-150)});rec.conn.send(adminState())}
+    else{try{rec.conn.send({e:'authfail'})}catch(e){}setTimeout(()=>{try{rec.conn.close()}catch(e){}},300)}
+    return;
+  }
+  if(rec.admin){if(d.e==='cmd')doCmd(d);return}
+  if(!V.on)return;
   const now=Date.now();rec.ts=(rec.ts||[]).filter(t=>now-t<10000);if(rec.ts.length>20)return;rec.ts.push(now);
   if(d.e==='hi'){
-    if(rec.hi)return;rec.hi=true;rec.name=str(d.n,12)||'观众';realCount++;V.realPeak=Math.max(V.realPeak,realCount);renderTop();
-    V.users[rec.name]={lv:1,fan:false,c:'#0aa3c2'};
-    add('sys',rec.name,'来了',{real:true});toast(`真人观众 ${rec.name} 进入了直播间`);
+    if(rec.hi)return;const nm=str(d.n,12)||'观众';
+    if(V.banned.has(nm)){try{rec.conn.send({e:'kicked'})}catch(e){}setTimeout(()=>{try{rec.conn.close()}catch(e){}},300);return}
+    rec.hi=true;rec.name=nm;rec.jt=Date.now();realCount++;V.realPeak=Math.max(V.realPeak,realCount);V.peak=Math.max(V.peak,V.viewers+realCount);renderTop();
+    add('sys',rec.name,'来了',{real:true});
   }else if(!rec.hi)return;
-  else if(d.e==='chat'){const t=str(d.t,80).trim();if(t)add('',rec.name,t,{real:true})}
+  else if(d.e==='chat'){if(rec.muted)return;const t=str(d.t,80).trim();if(t){rec.chats=(rec.chats||0)+1;add('',rec.name,t,{real:true})}}
   else if(d.e==='like'){const k=Math.max(1,Math.min(10,d.k|0));V.likes+=k;for(let i=0;i<Math.min(3,k);i++)setTimeout(heart,i*100)}
   else if(d.e==='gift'){const g=giftByName(String(d.id));if(g&&FREE.includes(g.id))gift(rec.name,g,1,true)}
   else if(d.e==='follow'){V.fans++;add('sys',rec.name,'关注了主播',{real:true})}
 }
-$('inviteBtn').addEventListener('click',()=>{$('shareUrl').textContent=shareUrl();$('shareSheet').hidden=false});
+$('inviteBtn').addEventListener('click',()=>{$('shareUrl').textContent=shareUrl();$('adminUrl').textContent=adminUrl();$('shareSheet').hidden=false});
 $('copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(shareUrl());toast('链接已复制，发给朋友吧')}catch(e){toast('请长按链接手动复制')}});
+$('copyAdmin').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(adminUrl());toast('后台链接已复制，请勿外传')}catch(e){toast('请长按链接手动复制')}});
+$('resetAdmin').addEventListener('click',()=>{saved.adminK='';adminToken();$('adminUrl').textContent=adminUrl();for(const c of conns.values())if(c.admin){c.admin=false;try{c.conn.send({e:'authfail'});c.conn.close()}catch(e){}}toast('已更换后台密钥')});
 $('shareSheet').addEventListener('click',e=>{if(e.target.id==='shareSheet')$('shareSheet').hidden=true});
 
 /* ---------- real-time: viewer side ---------- */
 let vconn=null,vpeer=null,vName='',joined=false;
 function viewerInit(){
   $('setup').hidden=true;$('join').hidden=false;
-  ['mic','flip','inviteBtn','realTag'].forEach(i=>$(i).hidden=true);
-  $('follow').hidden=false;
+  ['mic','flip','inviteBtn'].forEach(i=>$(i).hidden=true);
+  $('follow').hidden=false;$('aiNote').hidden=false;
   $('vName').value=saved.vName||('观众'+ri(1000,9999));
   if(!window.Peer){$('jName').textContent='无法加载实时连接组件';$('jState').textContent='请检查网络后刷新';return}
   vpeer=new Peer(undefined,{config:{iceServers:iceServers()},debug:0});
@@ -698,18 +761,22 @@ function connectHost(){
 let lastHeart=0;
 function onHost(d){
   if(!d||typeof d!=='object')return;
-  if(d.e==='hello'){const n=str(d.name,12)||'主播';$('jName').textContent=n;$('jAv').textContent=n[0];$('hostName').textContent=n;$('hostAv').textContent=n[0];V.t0=+d.t0||Date.now();stats(d);return}
-  if(d.e==='full'){$('jName').textContent='直播间真人观众已满';$('jState').textContent='请稍后再试';return}
+  if(d.e==='hello'){const n=str(d.name,12)||'主播';$('jName').textContent=n;$('jAv').textContent=n[0];$('hostName').textContent=n;$('hostAv').textContent=n[0];V.t0=+d.t0||Date.now();stats(d);setPin(d.pin||'');return}
+  if(d.e==='full'){$('jName').textContent='直播间人数已满';$('jState').textContent='请稍后再试';return}
+  if(d.e==='kicked'){joined=false;$('endTitle').textContent='你已被移出直播间';$('endLead').textContent='';$('stats').innerHTML='';$('againBtn').hidden=true;$('backBtn').hidden=true;$('endScr').hidden=false;try{vpeer.destroy()}catch(e){}return}
   if(!joined)return;
-  if(d.e==='m'){add(str(d.k,10).replace(/[^a-z]/g,''),str(d.n,12),str(d.t,80),{real:!!d.r,lv:Math.max(1,Math.min(99,d.lv|0)),fan:!!d.f,mine:!!d.r&&str(d.n,12)===vName})}
-  else if(d.e==='g'){const g=giftByName(String(d.id));if(g)giftFx(str(d.n,12),g,Math.max(1,Math.min(99,d.k|0)),!!d.r)}
+  if(d.e==='m'){const nm=str(d.n,12);add(str(d.k,10).replace(/[^a-z]/g,''),nm,str(d.t,80),{id:str(d.id,12)||undefined,lv:Math.max(1,Math.min(99,d.lv|0)),fan:!!d.f,mine:nm===vName})}
+  else if(d.e==='del')delMsg(str(d.id,12));
+  else if(d.e==='pin')setPin(d.t||'');
+  else if(d.e==='muted')toast(d.on?'你已被禁言':'你已被解除禁言');
+  else if(d.e==='g'){const g=giftByName(String(d.id));if(g)giftFx(str(d.n,12),g,Math.max(1,Math.min(99,d.k|0)))}
   else if(d.e==='s')stats(d);
   else if(d.e==='c'){cap.textContent=str(d.t,120);cap.classList.add('show');$('feedWrap').classList.add('cap');clearTimeout(capT);capT=setTimeout(()=>{cap.classList.remove('show');$('feedWrap').classList.remove('cap')},d.f?3500:6000)}
   else if(d.e==='end'){$('endTitle').textContent='直播已结束';$('endLead').textContent='感谢观看，主播下次见';$('stats').innerHTML='';$('againBtn').hidden=true;$('backBtn').hidden=true;$('endScr').hidden=false;try{vpeer.destroy()}catch(e){}}
 }
 function stats(d){
-  V.viewers=Math.max(0,d.v|0);realCount=Math.max(0,d.r|0);V.likes=Math.max(0,d.l|0);
-  $('vc').textContent=fmtN(V.viewers+realCount);$('hostSub').textContent=fmtN(V.viewers+realCount)+'人 · 真人 '+realCount;
+  V.viewers=Math.max(0,d.v|0);V.likes=Math.max(0,d.l|0);
+  $('vc').textContent=fmtN(V.viewers);$('hostSub').textContent=fmtN(V.viewers)+'人';
   $('likeTag').textContent='本场点赞 '+fmtN(V.likes);
   if(Array.isArray(d.fc))renderFaces(d.fc.slice(0,3).map(x=>[str(x&&x[0],12),str(x&&x[1],7)]));
   const n=Math.max(0,Math.min(4,d.h|0));for(let i=0;i<n;i++)setTimeout(heart,i*200);
@@ -720,7 +787,7 @@ $('joinBtn').addEventListener('click',()=>{
   vName=str($('vName').value.trim(),12)||'观众';saved.vName=vName;try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(e){}
   joined=true;$('join').hidden=true;
   feed.replaceChildren();
-  add('notice','','欢迎来到直播间！本直播间包含 AI 模拟观众，带「AI」标记的弹幕和礼物由 AI 生成。');
+  add('notice','','欢迎来到直播间！本直播间含 AI 互动观众，部分弹幕、礼物由 AI 生成。');
   const r=$('remote');if(r.srcObject){r.muted=false;r.play().catch(()=>{})}
   if(vconn&&vconn.open)vconn.send({e:'hi',n:vName});else if(!vconn)connectHost();
 });
@@ -753,13 +820,14 @@ $('startBtn').addEventListener('click',()=>{
   startSpeech();            // first, straight from the click
   const name=$('sName').value.trim()||'主播';
   $('hostName').textContent=name;$('hostAv').textContent=name[0];
-  Object.assign(V,{on:true,t0:Date.now(),viewers:Math.max(1,parseInt($('sViewers').value,10)||12800),gifts:{},giftTotal:0,fans:0,queue:[],said:[],pending:'',heat:+$('sHeat').value||3,realPeak:0,faceFill:null});
+  Object.assign(V,{on:true,t0:Date.now(),viewers:Math.max(1,parseInt($('sViewers').value,10)||12800),gifts:{},giftTotal:0,fans:0,queue:[],said:[],pending:'',heat:+$('sHeat').value||3,realPeak:0,faceFill:null,log:[],realGifts:{},banned:new Set()});
+  setPin('');
   V.peak=V.viewers;V.likes=Math.round(V.viewers*rnd(3,9));V.likes0=V.likes;lastLikesSent=V.likes;
   feed.replaceChildren();
   add('notice','','欢迎来到直播间！倡导文明直播，严禁低俗、违法内容。');
   for(let i=0;i<4;i++)add('',newName(),pick(GENERIC));
   renderTop();renderFaces(topFaces());
-  $('realTag').hidden=!$('sReal').checked;
+  $('backBtn').hidden=false;
   $('setup').hidden=true;$('endScr').hidden=true;
   clearTimeout(tickT);clearTimeout(popT);tick();pop();
   startCam();
@@ -767,19 +835,27 @@ $('startBtn').addEventListener('click',()=>{
 });
 $('endBtn').addEventListener('click',()=>{
   if(IS_VIEWER){try{vpeer&&vpeer.destroy()}catch(e){}joined=false;$('endTitle').textContent='已离开直播间';$('endLead').textContent='';$('stats').innerHTML='';$('againBtn').textContent='重新进入';$('backBtn').hidden=true;$('endScr').hidden=false;return}
+  showEndStats();
+});
+function showEndStats(){
   const s=Math.floor((Date.now()-V.t0)/1000);
   $('endTitle').textContent='直播已结束';
   $('endLead').textContent=`本场时长 ${s/60|0} 分 ${s%60} 秒`;
-  const st=[['最高在线',fmtN(V.peak)],['真人观众峰值',String(V.realPeak)],['新增点赞',fmtN(V.likes-V.likes0)],['收到音浪',fmtN(V.giftTotal)]];
+  const st=[['最高在线',fmtN(V.peak)],['新增点赞',fmtN(V.likes-V.likes0)],['收到音浪',fmtN(V.giftTotal)],['新增粉丝',fmtN(V.fans)]];
   $('stats').innerHTML=st.map(([k,v])=>`<div><b>${esc(v)}</b><small>${k}</small></div>`).join('');
   $('endScr').hidden=false;
-});
+}
+function teardown(){
+  if(!V.on)return;
+  bcast({e:'end'});
+  setTimeout(()=>{for(const c of conns.values())try{c.conn.close()}catch(e){}conns.clear();realCount=0;try{peer&&peer.destroy()}catch(e){}peer=null;$('inviteBtn').hidden=true},400);
+  V.on=false;clearTimeout(tickT);clearTimeout(popT);stopSpeech();stopCam();
+}
+function endLive(){showEndStats();$('backBtn').hidden=true;bcastAdmins(adminState());teardown()}
 $('backBtn').addEventListener('click',()=>$('endScr').hidden=true);
 $('againBtn').addEventListener('click',()=>{
   if(IS_VIEWER){location.reload();return}
-  bcast({e:'end'});
-  setTimeout(()=>{for(const c of conns.values())try{c.conn.close()}catch(e){}conns.clear();realCount=0;try{peer&&peer.destroy()}catch(e){}peer=null;$('inviteBtn').hidden=true},300);
-  V.on=false;clearTimeout(tickT);clearTimeout(popT);stopSpeech();stopCam();$('endScr').hidden=true;$('setup').hidden=false;
+  teardown();$('endScr').hidden=true;$('setup').hidden=false;
 });
 addEventListener('pagehide',()=>{if(!IS_VIEWER)bcast({e:'end'})});
 
